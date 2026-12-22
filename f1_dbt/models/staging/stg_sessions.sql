@@ -8,7 +8,9 @@ with source_sessions as (
 select
     -- Convertimos identificadores a tipos numéricos fijos
     cast(session_key as INT64) as session_id,
+    cast(meeting_key as INT64) as meeting_id,
     cast(circuit_key as INT64) as circuit_id,
+    cast(year as INT64) as season_year,
     
     -- Limpieza y estandarización de cadenas de texto
     cast(session_name as STRING) as session_name,
@@ -18,6 +20,9 @@ select
     
     -- Casteo correcto de campos de tiempo a Timestamps reales
     cast(date_start as TIMESTAMP) as session_started_at,
-    cast(date_end as TIMESTAMP) as session_ended_at
+    cast(date_end as TIMESTAMP) as session_ended_at,
+
+    -- La API mantiene en el calendario las sesiones canceladas
+    cast(is_cancelled as BOOL) as is_cancelled
 
 from source_sessions

@@ -27,6 +27,10 @@ __pycache__/
 f1_dbt/target/
 f1_dbt/dbt_packages/
 f1_dbt/logs/
+logs/
+.user.yml
 
 # Archivos de estado interno de Mage.ai que no aportan al repositorio
 .mage_stats.json
+# Base de datos local, cachés y salidas de bloques (Mage los regenera al arrancar)
+mage_data/

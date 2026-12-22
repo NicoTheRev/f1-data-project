@@ -1,0 +1,3 @@
+# Dependencias extra de los bloques de Mage (se instalan sobre la imagen).
+# pandas, pyarrow, requests y google-cloud-storage los aporta la imagen
+# fijada en docker-compose.yml.

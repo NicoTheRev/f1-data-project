@@ -3,15 +3,58 @@ version: 2
 
 models:
   - name: stg_sessions
-    description: "Vista limpia y estandarizada de las sesiones de F1 de la temporada 2026."
+    description: "Vista limpia y estandarizada de las sesiones de F1, incluidas las canceladas."
     columns:
       - name: session_id
         description: "Llave primaria única de la sesión (ej: cada carrera, práctica o clasificación)."
-        tests:
-          - unique   
+        data_tests:
+          - unique
           - not_null
-      
+
+      - name: meeting_id
+        description: "Identificador del evento (gran premio o test) al que pertenece la sesión."
+        data_tests:
+          - not_null
+
       - name: circuit_id
         description: "Identificador numérico del circuito."
-        tests:
+        data_tests:
           - not_null
+
+      - name: season_year
+        description: "Año de la temporada."
+        data_tests:
+          - not_null
+
+      - name: session_type
+        description: "Tipo de sesión. Los sprints también son de tipo Race; se distinguen por session_name."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Practice', 'Qualifying', 'Race']
+
+      - name: is_cancelled
+        description: "Verdadero si la sesión fue cancelada."
+        data_tests:
+          - not_null
+
+  - name: stg_meetings
+    description: "Eventos de la temporada."
+
+  - name: stg_session_drivers
+    description: "Pilotos inscritos en cada sesión, con su número y equipo."
+
+  - name: stg_session_results
+    description: "Clasificación por piloto y sesión, con las listas de clasificación separadas en Q1, Q2 y Q3."
+
+  - name: stg_laps
+    description: "Vueltas con tiempos, velocidades y marcas de entrada y salida de boxes."
+
+  - name: stg_stints
+    description: "Tandas de neumáticos."
+
+  - name: stg_pit_stops
+    description: "Pasos por el pit lane."
+
+  - name: stg_weather
+    description: "Muestras de clima sin repetidos."

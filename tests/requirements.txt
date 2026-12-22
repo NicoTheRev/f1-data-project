@@ -1,0 +1,10 @@
+-r ../f1_dbt/requirements.txt
+cryptography
+duckdb
+google-cloud-storage
+pandas
+pyarrow
+pytest
+pyyaml
+requests
+sqlglot
