@@ -1,0 +1,10 @@
+triggers:
+# Lunes a las 12:00 UTC: ya terminaron todas las sesiones del fin de semana, también las de América.
+- name: weekly_refresh
+  description: Actualización semanal tras el gran premio
+  schedule_type: time
+  schedule_interval: 0 12 * * 1
+  start_time: 2026-12-28 00:00:00
+  # Fijo para que Mage no reescriba este archivo al arrancar
+  last_enabled_at: 2026-12-22 00:00:00
+  status: active

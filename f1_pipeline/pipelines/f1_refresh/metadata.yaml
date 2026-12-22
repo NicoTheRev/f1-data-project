@@ -1,0 +1,28 @@
+blocks:
+- all_upstream_blocks_executed: true
+  downstream_blocks:
+  - run_dbt
+  executor_type: local_python
+  language: python
+  name: ingest_all_endpoints
+  status: not_executed
+  type: custom
+  upstream_blocks: []
+  uuid: ingest_all_endpoints
+- all_upstream_blocks_executed: false
+  downstream_blocks: []
+  executor_type: local_python
+  language: python
+  name: run_dbt
+  status: not_executed
+  type: custom
+  upstream_blocks:
+  - ingest_all_endpoints
+  uuid: run_dbt
+description: Ingiere lo nuevo de todos los endpoints y reconstruye los modelos de dbt
+name: f1_refresh
+type: python
+uuid: f1_refresh
+variables:
+  bucket: f1-data-lake-raw
+widgets: []

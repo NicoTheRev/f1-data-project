@@ -1,5 +1,7 @@
 # F1 Data Project
 
+[![CI](https://github.com/NicoTheRev/f1-data-project/actions/workflows/ci.yml/badge.svg)](https://github.com/NicoTheRev/f1-data-project/actions/workflows/ci.yml)
+
 Pipeline de datos de Fórmula 1 a partir de la API pública [OpenF1](https://openf1.org).
 
 ```
@@ -12,14 +14,14 @@ Cubre sesiones, eventos, pilotos, resultados, vueltas, neumáticos, paradas y cl
 
 | Ruta | Contenido |
 |---|---|
-| `docker-compose.yml` | Servicio de Mage |
-| `f1_pipeline/` | Proyecto de Mage; el pipeline es `f1_api_to_gcs` |
+| `Dockerfile`, `docker-compose.yml` | Mage, con dbt en un entorno propio |
+| `f1_pipeline/` | Proyecto de Mage: pipelines `f1_refresh` y `f1_api_to_gcs` |
 | `f1_dbt/` | Proyecto de dbt |
-| `tests/` | Tests del código de ingesta |
+| `tests/` | Tests de la ingesta y de los modelos |
 
 ## Requisitos
 
-- Docker con Compose, y Python 3.12 para dbt.
+- Docker con Compose. Python 3.12 solo hace falta para usar dbt fuera de Mage y para los tests.
 - Un proyecto de GCP con un bucket y BigQuery.
 - Una cuenta de servicio con permiso para escribir en el bucket, leerlo, y ejecutar consultas y crear tablas en BigQuery.
 
@@ -29,49 +31,61 @@ Para usar tu propio GCP, cambia estos valores:
 
 | Valor | Archivo |
 |---|---|
-| Bucket (`f1-data-lake-raw`) | `f1_pipeline/pipelines/f1_api_to_gcs/metadata.yaml` y `f1_dbt/models/staging/src_f1.yml` |
+| Bucket (`f1-data-lake-raw`) | `metadata.yaml` de los dos pipelines, en `f1_pipeline/pipelines/`, y `f1_dbt/models/staging/src_f1.yml` |
 | Proyecto y región | `f1_dbt/profiles.yml` |
 | Proyecto de la fuente | `f1_dbt/models/staging/src_f1.yml` |
 
 ## Ejecución
 
-### 1. Ingesta con Mage
-
 ```bash
-docker compose up -d
+docker compose up -d --build
 ```
 
-Abre <http://localhost:6789> y ejecuta el pipeline `f1_api_to_gcs`. Se configura con sus variables:
+Mage queda en <http://localhost:6789>.
+
+> Mage arranca sin autenticación: no expongas el puerto 6789 fuera de tu equipo.
+
+### Actualización completa: `f1_refresh`
+
+Descarga lo nuevo de todos los endpoints, crea las tablas externas que falten, reconstruye los
+modelos de dbt y ejecuta sus tests. Para lanzarlo a mano:
+
+```bash
+docker compose exec mage mage run f1_pipeline f1_refresh
+```
+
+La primera carga de una temporada tarda unos 30 minutos por el límite de peticiones de la API;
+las siguientes, unos pocos.
+
+Se ejecuta solo **los lunes a las 12:00 UTC**, si Mage está en marcha. Si estaba apagado, recupera
+la última ejecución pendiente al arrancar. El horario está en
+`f1_pipeline/pipelines/f1_refresh/triggers.yaml`; para pausarlo, cambia `status` a `inactive`.
+
+Usa el año en curso. Para cargar otra temporada:
+
+```bash
+docker compose exec mage mage run f1_pipeline f1_refresh --runtime-vars '{"year": 2025}'
+```
+
+### Un solo endpoint: `f1_api_to_gcs`
 
 | Variable | Valor inicial | Uso |
 |---|---|---|
-| `endpoint` | `sessions` | Qué descargar (ver abajo) |
+| `endpoint` | `sessions` | `sessions`, `meetings`, `drivers`, `session_result`, `laps`, `stints`, `pit` o `weather` |
 | `year` | `2026` | Temporada |
 | `bucket` | `f1-data-lake-raw` | Bucket de destino |
 | `full_refresh` | `false` | Con `true`, vuelve a descargar las sesiones ya guardadas |
 
-También se puede ejecutar desde la terminal:
-
 ```bash
-docker compose exec mage mage run f1_pipeline f1_api_to_gcs --runtime-vars '{"endpoint": "drivers", "year": 2026}'
+docker compose exec mage mage run f1_pipeline f1_api_to_gcs --runtime-vars '{"endpoint": "laps", "full_refresh": true}'
 ```
 
-- `sessions` y `meetings` se guardan en un archivo por temporada, que cada ejecución reemplaza.
-- `drivers`, `session_result`, `laps`, `stints`, `pit` y `weather` se guardan en un archivo por sesión
-  y solo descargan las sesiones terminadas que faltan. La primera carga de una temporada tarda unos
-  5 minutos por endpoint, por el límite de peticiones de la API.
+`sessions` y `meetings` se guardan en un archivo por temporada, que cada ejecución reemplaza. Los
+demás, en un archivo por sesión, y solo se descargan las sesiones terminadas que faltan.
 
-Los modelos de dbt necesitan los ocho. Para cargarlos todos:
+### dbt fuera de Mage
 
-```bash
-for endpoint in sessions meetings drivers session_result laps stints pit weather; do
-  docker compose exec -T mage mage run f1_pipeline f1_api_to_gcs --runtime-vars "{\"endpoint\": \"$endpoint\"}" || break
-done
-```
-
-> Mage arranca sin autenticación: no expongas el puerto 6789 fuera de tu equipo.
-
-### 2. Transformación con dbt
+Para desarrollar modelos, con los datos ya cargados:
 
 ```bash
 python3.12 -m venv dbt-env
@@ -79,35 +93,29 @@ source dbt-env/bin/activate
 pip install -r f1_dbt/requirements.txt
 cd f1_dbt
 dbt deps --profiles-dir .
-```
-
-Con los ocho endpoints ya cargados, crea las tablas externas de BigQuery que faltan (la definición está en `models/staging/src_f1.yml`):
-
-```bash
 dbt run-operation stage_external_sources --profiles-dir .
-```
-
-Las que ya existen no se tocan. Para reemplazarlas tras cambiar su definición, añade
-`--vars 'ext_full_refresh: true'`; no afecta a los archivos del bucket.
-
-Crea los modelos y ejecuta los tests:
-
-```bash
 dbt build --profiles-dir .
 ```
+
+`stage_external_sources` no toca las tablas externas que ya existen. Para reemplazarlas tras cambiar
+su definición, añade `--vars 'ext_full_refresh: true'`; no afecta a los archivos del bucket.
 
 ## Añadir un endpoint
 
 1. Regístralo en `ENDPOINTS` (`f1_pipeline/utils/openf1.py`) con su alcance (`year` o `session`), columnas y tipos.
 2. Ejecuta el pipeline con ese `endpoint`.
 3. Declara su tabla externa en `f1_dbt/models/staging/src_f1.yml` y crea sus modelos.
+4. Añade registros de ejemplo en `tests/test_dbt_models.py`.
 
-## Tests de la ingesta
+## Tests
 
 ```bash
-pip install pytest pandas pyarrow requests google-cloud-storage pyyaml
+pip install -r tests/requirements.txt
 python -m pytest tests
 ```
+
+No necesitan credenciales: los modelos de dbt se traducen a DuckDB y se ejecutan sobre datos de
+ejemplo. GitHub Actions los ejecuta en cada push.
 
 ## Modelos
 

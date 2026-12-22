@@ -1,6 +1,6 @@
 services:
   mage:
-    image: mageai/mageai:0.9.79
+    build: .
     command: mage start f1_pipeline
     ports:
       - "6789:6789"
