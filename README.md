@@ -6,7 +6,7 @@ Pipeline de datos de Fórmula 1 a partir de la API pública [OpenF1](https://ope
 OpenF1 API ──> Mage ──> GCS (Parquet) ──> BigQuery (tabla externa) ──> dbt (staging y marts)
 ```
 
-Por ahora cubre las sesiones de la temporada 2026.
+La ingesta cubre `sessions`, `meetings` y `drivers`; los modelos de dbt, por ahora, solo las sesiones.
 
 ## Estructura
 
@@ -15,6 +15,7 @@ Por ahora cubre las sesiones de la temporada 2026.
 | `docker-compose.yml` | Servicio de Mage |
 | `f1_pipeline/` | Proyecto de Mage; el pipeline es `f1_api_to_gcs` |
 | `f1_dbt/` | Proyecto de dbt |
+| `tests/` | Tests del código de ingesta |
 
 ## Requisitos
 
@@ -28,7 +29,7 @@ Para usar tu propio GCP, cambia estos valores:
 
 | Valor | Archivo |
 |---|---|
-| Bucket (`f1-data-lake-raw`) | `f1_pipeline/data_exporters/export_f1_to_gcs.py` |
+| Bucket (`f1-data-lake-raw`) | `f1_pipeline/pipelines/f1_api_to_gcs/metadata.yaml` y `f1_dbt/models/staging/src_f1.yml` |
 | Proyecto y región | `f1_dbt/profiles.yml` |
 | Proyecto de la fuente | `f1_dbt/models/staging/src_f1.yml` |
 
@@ -40,37 +41,64 @@ Para usar tu propio GCP, cambia estos valores:
 docker compose up -d
 ```
 
-Abre <http://localhost:6789> y ejecuta el pipeline `f1_api_to_gcs`. Escribe
-`gs://f1-data-lake-raw/raw/sessions/year=2026/f1_sessions.parquet`.
+Abre <http://localhost:6789> y ejecuta el pipeline `f1_api_to_gcs`. Se configura con sus variables:
+
+| Variable | Valor inicial | Uso |
+|---|---|---|
+| `endpoint` | `sessions` | Qué descargar: `sessions`, `meetings` o `drivers` |
+| `year` | `2026` | Temporada |
+| `bucket` | `f1-data-lake-raw` | Bucket de destino |
+| `full_refresh` | `false` | Con `true`, vuelve a descargar las sesiones ya guardadas |
+
+También se puede ejecutar desde la terminal:
+
+```bash
+docker compose exec mage mage run f1_pipeline f1_api_to_gcs --runtime-vars '{"endpoint": "drivers", "year": 2026}'
+```
+
+`sessions` y `meetings` se guardan en un archivo por temporada, que cada ejecución reemplaza.
+`drivers` se guarda en un archivo por sesión y solo descarga las sesiones terminadas que faltan;
+una temporada completa tarda varios minutos por el límite de peticiones de la API.
 
 > Mage arranca sin autenticación: no expongas el puerto 6789 fuera de tu equipo.
 
-### 2. Tabla externa (solo la primera vez)
-
-Los datasets deben estar en una región compatible con la del bucket (el perfil usa `us-central1`).
-
-```sql
-create schema if not exists `f1-telemetry-pipeline-499103.f1_raw`
-options (location = 'us-central1');
-
-create external table if not exists `f1-telemetry-pipeline-499103.f1_raw.ext_sessions`
-options (
-  format = 'PARQUET',
-  uris = ['gs://f1-data-lake-raw/raw/sessions/*']
-);
-```
-
-### 3. Transformación con dbt
+### 2. Transformación con dbt
 
 ```bash
 python3.12 -m venv dbt-env
 source dbt-env/bin/activate
 pip install -r f1_dbt/requirements.txt
 cd f1_dbt
+dbt deps --profiles-dir .
+```
+
+Crea las tablas externas de BigQuery que faltan (la definición está en `models/staging/src_f1.yml`):
+
+```bash
+dbt run-operation stage_external_sources --profiles-dir .
+```
+
+Las que ya existen no se tocan. Para reemplazarlas tras cambiar su definición, añade
+`--vars 'ext_full_refresh: true'`; no afecta a los archivos del bucket.
+
+Crea los modelos y ejecuta los tests:
+
+```bash
 dbt build --profiles-dir .
 ```
 
-`dbt build` crea los modelos y ejecuta los tests.
+## Añadir un endpoint
+
+1. Regístralo en `ENDPOINTS` (`f1_pipeline/utils/openf1.py`) con su alcance (`year` o `session`), columnas y tipos.
+2. Ejecuta el pipeline con ese `endpoint`.
+3. Declara su tabla externa en `f1_dbt/models/staging/src_f1.yml` y crea sus modelos.
+
+## Tests de la ingesta
+
+```bash
+pip install pytest pandas pyarrow requests google-cloud-storage
+python -m pytest tests
+```
 
 ## Modelos
 

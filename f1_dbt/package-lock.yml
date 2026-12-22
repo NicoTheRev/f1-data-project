@@ -1,0 +1,5 @@
+packages:
+  - git: https://github.com/dbt-labs/dbt-external-tables.git
+    name: dbt_external_tables
+    revision: e82e70b5bed2b0dc293f485664aee7b2c96e9b6f
+sha1_hash: fbde1194cd008c7a6d705cd9d32106317d2a18af

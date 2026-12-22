@@ -9,3 +9,38 @@ sources:
     tables:
       - name: ext_sessions
         description: "Tabla externa que lee los Parquet de telemetría y sesiones desde GCS"
+        external:
+          location: "gs://f1-data-lake-raw/raw/sessions/*"
+          options:
+            format: PARQUET
+        columns:
+          - name: session_key
+            data_type: INT64
+          - name: session_type
+            data_type: STRING
+          - name: session_name
+            data_type: STRING
+          - name: date_start
+            data_type: STRING
+          - name: date_end
+            data_type: STRING
+          - name: meeting_key
+            data_type: INT64
+          - name: circuit_key
+            data_type: INT64
+          - name: circuit_short_name
+            data_type: STRING
+          - name: country_key
+            data_type: INT64
+          - name: country_code
+            data_type: STRING
+          - name: country_name
+            data_type: STRING
+          - name: location
+            data_type: STRING
+          - name: gmt_offset
+            data_type: STRING
+          - name: year
+            data_type: INT64
+          - name: is_cancelled
+            data_type: BOOL

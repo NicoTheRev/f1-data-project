@@ -55,3 +55,8 @@ type: python
 uuid: f1_api_to_gcs
 variables_dir: /home/src/mage_data/f1_pipeline
 widgets: []
+variables:
+  bucket: f1-data-lake-raw
+  endpoint: sessions
+  full_refresh: false
+  year: 2026
