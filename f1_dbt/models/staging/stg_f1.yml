@@ -3,15 +3,37 @@ version: 2
 
 models:
   - name: stg_sessions
-    description: "Vista limpia y estandarizada de las sesiones de F1 de la temporada 2026."
+    description: "Vista limpia y estandarizada de las sesiones de F1, incluidas las canceladas."
     columns:
       - name: session_id
         description: "Llave primaria única de la sesión (ej: cada carrera, práctica o clasificación)."
-        tests:
-          - unique   
+        data_tests:
+          - unique
           - not_null
-      
+
+      - name: meeting_id
+        description: "Identificador del evento (gran premio o test) al que pertenece la sesión."
+        data_tests:
+          - not_null
+
       - name: circuit_id
         description: "Identificador numérico del circuito."
-        tests:
+        data_tests:
+          - not_null
+
+      - name: season_year
+        description: "Año de la temporada."
+        data_tests:
+          - not_null
+
+      - name: session_type
+        description: "Tipo de sesión. Los sprints también son de tipo Race; se distinguen por session_name."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Practice', 'Qualifying', 'Race']
+
+      - name: is_cancelled
+        description: "Verdadero si la sesión fue cancelada."
+        data_tests:
           - not_null

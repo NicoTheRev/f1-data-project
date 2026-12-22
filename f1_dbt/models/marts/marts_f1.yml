@@ -1,0 +1,42 @@
+# models/marts/marts_f1.yml
+version: 2
+
+models:
+  - name: dim_circuits
+    description: "Un registro por circuito."
+    columns:
+      - name: circuit_id
+        description: "Llave primaria del circuito."
+        data_tests:
+          - unique
+          - not_null
+      - name: circuit_name
+        data_tests:
+          - not_null
+
+  - name: fact_sessions
+    description: "Un registro por sesión programada, incluidas las canceladas (ver is_cancelled)."
+    columns:
+      - name: session_id
+        description: "Llave primaria de la sesión."
+        data_tests:
+          - unique
+          - not_null
+      - name: meeting_id
+        description: "Evento al que pertenece la sesión."
+        data_tests:
+          - not_null
+      - name: circuit_id
+        description: "Llave foránea hacia dim_circuits."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_circuits')
+                field: circuit_id
+      - name: is_cancelled
+        description: "Verdadero si la sesión fue cancelada."
+        data_tests:
+          - not_null
+      - name: session_duration_minutes
+        description: "Duración programada en minutos."
