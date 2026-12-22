@@ -1,14 +1,15 @@
 # models/staging/src_f1.yml
+# Las columnas deben coincidir con ENDPOINTS en f1_pipeline/utils/openf1.py (lo comprueba un test).
 version: 2
 
 sources:
   - name: f1_raw
-    description: "Datos crudos e históricos de Fórmula 1 ingeridos desde la API de OpenF1"
+    description: "Datos crudos de Fórmula 1 ingeridos desde la API de OpenF1"
     database: f1-telemetry-pipeline-499103
     schema: f1_raw
     tables:
       - name: ext_sessions
-        description: "Tabla externa que lee los Parquet de telemetría y sesiones desde GCS"
+        description: "Sesiones por temporada"
         external:
           location: "gs://f1-data-lake-raw/raw/sessions/*"
           options:
@@ -44,3 +45,216 @@ sources:
             data_type: INT64
           - name: is_cancelled
             data_type: BOOL
+      - name: ext_meetings
+        description: "Eventos (grandes premios y tests) por temporada"
+        external:
+          location: "gs://f1-data-lake-raw/raw/meetings/*"
+          options:
+            format: PARQUET
+        columns:
+          - name: meeting_key
+            data_type: INT64
+          - name: meeting_name
+            data_type: STRING
+          - name: meeting_official_name
+            data_type: STRING
+          - name: location
+            data_type: STRING
+          - name: country_key
+            data_type: INT64
+          - name: country_code
+            data_type: STRING
+          - name: country_name
+            data_type: STRING
+          - name: country_flag
+            data_type: STRING
+          - name: circuit_key
+            data_type: INT64
+          - name: circuit_short_name
+            data_type: STRING
+          - name: circuit_type
+            data_type: STRING
+          - name: circuit_info_url
+            data_type: STRING
+          - name: circuit_image
+            data_type: STRING
+          - name: gmt_offset
+            data_type: STRING
+          - name: date_start
+            data_type: STRING
+          - name: date_end
+            data_type: STRING
+          - name: year
+            data_type: INT64
+          - name: is_cancelled
+            data_type: BOOL
+      - name: ext_drivers
+        description: "Pilotos inscritos en cada sesión"
+        external:
+          location: "gs://f1-data-lake-raw/raw/drivers/*"
+          options:
+            format: PARQUET
+        columns:
+          - name: meeting_key
+            data_type: INT64
+          - name: session_key
+            data_type: INT64
+          - name: driver_number
+            data_type: INT64
+          - name: broadcast_name
+            data_type: STRING
+          - name: full_name
+            data_type: STRING
+          - name: name_acronym
+            data_type: STRING
+          - name: team_name
+            data_type: STRING
+          - name: team_colour
+            data_type: STRING
+          - name: first_name
+            data_type: STRING
+          - name: last_name
+            data_type: STRING
+          - name: headshot_url
+            data_type: STRING
+          - name: country_code
+            data_type: STRING
+      - name: ext_session_result
+        description: "Clasificación final de cada sesión"
+        external:
+          location: "gs://f1-data-lake-raw/raw/session_result/*"
+          options:
+            format: PARQUET
+        columns:
+          - name: meeting_key
+            data_type: INT64
+          - name: session_key
+            data_type: INT64
+          - name: driver_number
+            data_type: INT64
+          - name: position
+            data_type: STRING
+          - name: number_of_laps
+            data_type: INT64
+          - name: points
+            data_type: FLOAT64
+          - name: dnf
+            data_type: BOOL
+          - name: dns
+            data_type: BOOL
+          - name: dsq
+            data_type: BOOL
+          - name: duration
+            data_type: STRING
+          - name: gap_to_leader
+            data_type: STRING
+      - name: ext_laps
+        description: "Vueltas de cada piloto"
+        external:
+          location: "gs://f1-data-lake-raw/raw/laps/*"
+          options:
+            format: PARQUET
+        columns:
+          - name: meeting_key
+            data_type: INT64
+          - name: session_key
+            data_type: INT64
+          - name: driver_number
+            data_type: INT64
+          - name: lap_number
+            data_type: INT64
+          - name: date_start
+            data_type: STRING
+          - name: lap_duration
+            data_type: FLOAT64
+          - name: duration_sector_1
+            data_type: FLOAT64
+          - name: duration_sector_2
+            data_type: FLOAT64
+          - name: duration_sector_3
+            data_type: FLOAT64
+          - name: i1_speed
+            data_type: INT64
+          - name: i2_speed
+            data_type: INT64
+          - name: st_speed
+            data_type: INT64
+          - name: is_pit_out_lap
+            data_type: BOOL
+          - name: segments_sector_1
+            data_type: STRING
+          - name: segments_sector_2
+            data_type: STRING
+          - name: segments_sector_3
+            data_type: STRING
+      - name: ext_stints
+        description: "Tandas de neumáticos de cada piloto"
+        external:
+          location: "gs://f1-data-lake-raw/raw/stints/*"
+          options:
+            format: PARQUET
+        columns:
+          - name: meeting_key
+            data_type: INT64
+          - name: session_key
+            data_type: INT64
+          - name: driver_number
+            data_type: INT64
+          - name: stint_number
+            data_type: INT64
+          - name: lap_start
+            data_type: INT64
+          - name: lap_end
+            data_type: INT64
+          - name: compound
+            data_type: STRING
+          - name: tyre_age_at_start
+            data_type: INT64
+      - name: ext_pit
+        description: "Pasos por el pit lane"
+        external:
+          location: "gs://f1-data-lake-raw/raw/pit/*"
+          options:
+            format: PARQUET
+        columns:
+          - name: meeting_key
+            data_type: INT64
+          - name: session_key
+            data_type: INT64
+          - name: driver_number
+            data_type: INT64
+          - name: lap_number
+            data_type: INT64
+          - name: date
+            data_type: STRING
+          - name: lane_duration
+            data_type: FLOAT64
+          - name: stop_duration
+            data_type: FLOAT64
+      - name: ext_weather
+        description: "Muestras de clima, aproximadamente una por minuto"
+        external:
+          location: "gs://f1-data-lake-raw/raw/weather/*"
+          options:
+            format: PARQUET
+        columns:
+          - name: meeting_key
+            data_type: INT64
+          - name: session_key
+            data_type: INT64
+          - name: date
+            data_type: STRING
+          - name: air_temperature
+            data_type: FLOAT64
+          - name: track_temperature
+            data_type: FLOAT64
+          - name: humidity
+            data_type: FLOAT64
+          - name: pressure
+            data_type: FLOAT64
+          - name: rainfall
+            data_type: INT64
+          - name: wind_direction
+            data_type: INT64
+          - name: wind_speed
+            data_type: FLOAT64

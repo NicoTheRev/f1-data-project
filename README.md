@@ -6,7 +6,7 @@ Pipeline de datos de Fórmula 1 a partir de la API pública [OpenF1](https://ope
 OpenF1 API ──> Mage ──> GCS (Parquet) ──> BigQuery (tabla externa) ──> dbt (staging y marts)
 ```
 
-La ingesta cubre `sessions`, `meetings` y `drivers`; los modelos de dbt, por ahora, solo las sesiones.
+Cubre sesiones, eventos, pilotos, resultados, vueltas, neumáticos, paradas y clima de la temporada 2026.
 
 ## Estructura
 
@@ -45,7 +45,7 @@ Abre <http://localhost:6789> y ejecuta el pipeline `f1_api_to_gcs`. Se configura
 
 | Variable | Valor inicial | Uso |
 |---|---|---|
-| `endpoint` | `sessions` | Qué descargar: `sessions`, `meetings` o `drivers` |
+| `endpoint` | `sessions` | Qué descargar (ver abajo) |
 | `year` | `2026` | Temporada |
 | `bucket` | `f1-data-lake-raw` | Bucket de destino |
 | `full_refresh` | `false` | Con `true`, vuelve a descargar las sesiones ya guardadas |
@@ -56,9 +56,18 @@ También se puede ejecutar desde la terminal:
 docker compose exec mage mage run f1_pipeline f1_api_to_gcs --runtime-vars '{"endpoint": "drivers", "year": 2026}'
 ```
 
-`sessions` y `meetings` se guardan en un archivo por temporada, que cada ejecución reemplaza.
-`drivers` se guarda en un archivo por sesión y solo descarga las sesiones terminadas que faltan;
-una temporada completa tarda varios minutos por el límite de peticiones de la API.
+- `sessions` y `meetings` se guardan en un archivo por temporada, que cada ejecución reemplaza.
+- `drivers`, `session_result`, `laps`, `stints`, `pit` y `weather` se guardan en un archivo por sesión
+  y solo descargan las sesiones terminadas que faltan. La primera carga de una temporada tarda unos
+  5 minutos por endpoint, por el límite de peticiones de la API.
+
+Los modelos de dbt necesitan los ocho. Para cargarlos todos:
+
+```bash
+for endpoint in sessions meetings drivers session_result laps stints pit weather; do
+  docker compose exec -T mage mage run f1_pipeline f1_api_to_gcs --runtime-vars "{\"endpoint\": \"$endpoint\"}" || break
+done
+```
 
 > Mage arranca sin autenticación: no expongas el puerto 6789 fuera de tu equipo.
 
@@ -72,7 +81,7 @@ cd f1_dbt
 dbt deps --profiles-dir .
 ```
 
-Crea las tablas externas de BigQuery que faltan (la definición está en `models/staging/src_f1.yml`):
+Con los ocho endpoints ya cargados, crea las tablas externas de BigQuery que faltan (la definición está en `models/staging/src_f1.yml`):
 
 ```bash
 dbt run-operation stage_external_sources --profiles-dir .
@@ -96,20 +105,42 @@ dbt build --profiles-dir .
 ## Tests de la ingesta
 
 ```bash
-pip install pytest pandas pyarrow requests google-cloud-storage
+pip install pytest pandas pyarrow requests google-cloud-storage pyyaml
 python -m pytest tests
 ```
 
 ## Modelos
 
-| Modelo | Tipo | Contenido |
-|---|---|---|
-| `stg_sessions` | Vista | Sesiones con tipos y nombres estandarizados |
-| `dim_circuits` | Tabla | Un registro por circuito |
-| `fact_sessions` | Tabla | Un registro por sesión programada |
+La capa staging (`stg_*`, vistas) estandariza nombres y tipos. Los marts (tablas) son:
 
-`fact_sessions` conserva las sesiones canceladas. Para excluirlas:
+| Modelo | Un registro por |
+|---|---|
+| `dim_meetings` | Evento (gran premio o test) |
+| `dim_circuits` | Circuito |
+| `dim_drivers` | Piloto |
+| `fact_sessions` | Sesión programada |
+| `fact_results` | Piloto y sesión |
+| `fact_laps` | Vuelta de cada piloto, con su neumático |
+| `fact_pit_stops` | Paso por el pit lane |
+| `fact_session_weather` | Sesión, con el resumen del clima |
+
+A tener en cuenta:
+
+- `fact_sessions` conserva las sesiones canceladas; para excluirlas, filtra con `not is_cancelled`.
+- El equipo de un piloto puede cambiar en la temporada: usa el `team_name` de los hechos.
+- `lap_number` en `fact_pit_stops` es la vuelta de entrada en carrera y la de salida en las demás sesiones.
+
+Ejemplo: ritmo medio por compuesto en carrera.
 
 ```sql
-select * from f1_analytics.fact_sessions where not is_cancelled
+select
+    laps.tyre_compound,
+    count(*) as laps,
+    avg(laps.lap_seconds) as avg_lap_seconds
+from f1_analytics.fact_laps as laps
+inner join f1_analytics.fact_sessions as sessions using (session_id)
+where sessions.session_name = 'Race'
+    and not laps.is_pit_in_lap
+    and not laps.is_pit_out_lap
+group by laps.tyre_compound
 ```

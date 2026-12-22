@@ -1,7 +1,9 @@
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 import requests
+import yaml
 
 from f1_pipeline.utils import openf1
 from f1_pipeline.utils.data_lake import object_key
@@ -101,3 +103,38 @@ def test_rutas_en_el_bucket():
 def test_endpoint_desconocido():
     with pytest.raises(ValueError, match='Disponibles'):
         openf1.get_endpoint('nada')
+
+
+def result(**changes):
+    return {**dict.fromkeys(openf1.ENDPOINTS['session_result'].columns), 'session_key': 1, **changes}
+
+
+def test_campos_mixtos_se_guardan_como_texto():
+    records = [
+        result(position=1, gap_to_leader=0, duration=80.5),
+        result(position=None, gap_to_leader='+1 LAP', duration=None),
+        result(position='RT', gap_to_leader=[0.1, None], duration=[80.5, None]),
+    ]
+    df = openf1.to_frame('session_result', records)
+    assert df['position'].fillna('nulo').tolist() == ['1', 'nulo', 'RT']
+    assert df['gap_to_leader'].tolist() == ['0', '+1 LAP', '[0.1, null]']
+    # El exporter vuelve a aplicar los tipos: no debe cambiar nada.
+    assert openf1.to_frame('session_result', df).equals(df)
+
+
+def test_columnas_opcionales_ausentes_quedan_nulas():
+    record = result()
+    del record['points']
+    assert openf1.to_frame('session_result', [record])['points'].isna().all()
+
+
+def test_las_tablas_externas_coinciden_con_el_catalogo():
+    types = {openf1.INT: 'INT64', openf1.FLOAT: 'FLOAT64', openf1.BOOL: 'BOOL',
+             openf1.STR: 'STRING', openf1.TEXT: 'STRING'}
+    path = Path(__file__).parents[1] / 'f1_dbt/models/staging/src_f1.yml'
+    tables = yaml.safe_load(path.read_text())['sources'][0]['tables']
+    declared = {t['name']: {c['name']: c['data_type'] for c in t['columns']} for t in tables}
+    assert declared == {
+        f'ext_{name}': {column: types[dtype] for column, dtype in endpoint.columns.items()}
+        for name, endpoint in openf1.ENDPOINTS.items()
+    }

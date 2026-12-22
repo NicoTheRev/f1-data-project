@@ -23,9 +23,13 @@ models:
           - unique
           - not_null
       - name: meeting_id
-        description: "Evento al que pertenece la sesión."
+        description: "Llave foránea hacia dim_meetings."
         data_tests:
           - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_meetings')
+                field: meeting_id
       - name: circuit_id
         description: "Llave foránea hacia dim_circuits."
         data_tests:
@@ -40,3 +44,182 @@ models:
           - not_null
       - name: session_duration_minutes
         description: "Duración programada en minutos."
+
+  - name: dim_meetings
+    description: "Un registro por evento (gran premio o test), incluidos los cancelados."
+    columns:
+      - name: meeting_id
+        description: "Llave primaria del evento."
+        data_tests:
+          - unique
+          - not_null
+      - name: circuit_id
+        description: "Llave foránea hacia dim_circuits."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_circuits')
+                field: circuit_id
+
+  - name: dim_drivers
+    description: "Un registro por piloto, con los datos de su sesión más reciente."
+    columns:
+      - name: driver_id
+        description: "Llave primaria, derivada del nombre completo."
+        data_tests:
+          - unique
+          - not_null
+      - name: driver_code
+        description: "Código de tres letras (ej: VER)."
+        data_tests:
+          - not_null
+
+  - name: fact_results
+    description: "Clasificación de cada piloto en cada sesión."
+    columns:
+      - name: result_id
+        description: "Llave primaria: sesión y número de piloto."
+        data_tests:
+          - unique
+          - not_null
+      - name: session_id
+        description: "Sesión."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fact_sessions')
+                field: session_id
+      - name: driver_id
+        description: "Piloto."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_drivers')
+                field: driver_id
+      - name: driver_number
+        description: "Número usado en esa sesión."
+        data_tests:
+          - not_null
+      - name: team_name
+        description: "Equipo en esa sesión."
+      - name: finishing_position
+        description: "Posición final. Nula si el piloto no se clasificó."
+      - name: points
+        description: "Puntos obtenidos. Nulo en las sesiones que no puntúan."
+      - name: duration_seconds
+        description: "Tiempo total en carrera o mejor vuelta en prácticas. Nulo en clasificación (ver q1 a q3)."
+      - name: q1_seconds
+        description: "Mejor vuelta en Q1 (o SQ1)."
+      - name: q2_seconds
+        description: "Mejor vuelta en Q2 (o SQ2)."
+      - name: q3_seconds
+        description: "Mejor vuelta en Q3 (o SQ3)."
+      - name: gap_to_leader_seconds
+        description: "Diferencia con el primero. Nula en clasificación y para los doblados."
+      - name: laps_behind_leader
+        description: "Vueltas perdidas por los doblados."
+
+  - name: fact_laps
+    description: "Un registro por vuelta. Para analizar ritmo conviene excluir las de entrada y salida de boxes."
+    columns:
+      - name: lap_id
+        description: "Llave primaria: sesión, número de piloto y vuelta."
+        data_tests:
+          - unique
+          - not_null
+      - name: session_id
+        description: "Sesión."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fact_sessions')
+                field: session_id
+      - name: driver_id
+        description: "Piloto."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_drivers')
+                field: driver_id
+      - name: driver_number
+        description: "Número usado en esa sesión."
+        data_tests:
+          - not_null
+      - name: team_name
+        description: "Equipo en esa sesión."
+      - name: is_pit_out_lap
+        description: "Verdadero si la vuelta empieza saliendo de boxes."
+        data_tests:
+          - not_null
+      - name: is_pit_in_lap
+        description: "Verdadero si la vuelta termina entrando a boxes."
+        data_tests:
+          - not_null
+      - name: tyre_compound
+        description: "Compuesto. Nulo si la API no lo identifica."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['SOFT', 'MEDIUM', 'HARD', 'INTERMEDIATE', 'WET']
+      - name: tyre_age_laps
+        description: "Vueltas que ya tenía el neumático al empezar la vuelta."
+
+  - name: fact_pit_stops
+    description: "Un registro por paso por el pit lane, en cualquier tipo de sesión."
+    columns:
+      - name: pit_stop_id
+        description: "Llave primaria: sesión, número de piloto y vuelta."
+        data_tests:
+          - unique
+          - not_null
+      - name: session_id
+        description: "Sesión."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fact_sessions')
+                field: session_id
+      - name: driver_id
+        description: "Piloto. Nulo si la API registra un número que no estaba inscrito."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_drivers')
+                field: driver_id
+      - name: driver_number
+        description: "Número usado en esa sesión."
+        data_tests:
+          - not_null
+      - name: team_name
+        description: "Equipo en esa sesión."
+      - name: lap_number
+        description: "Vuelta de entrada en carrera; vuelta de salida en prácticas y clasificación."
+        data_tests:
+          - not_null
+      - name: pit_lane_seconds
+        description: "Tiempo en el pit lane. Fuera de carrera incluye la espera en el garaje."
+      - name: stationary_seconds
+        description: "Tiempo detenido. La API lo informa solo en algunas paradas."
+
+  - name: fact_session_weather
+    description: "Resumen del clima por sesión."
+    columns:
+      - name: session_id
+        description: "Llave primaria: sesión."
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fact_sessions')
+                field: session_id
+      - name: rain_sample_ratio
+        description: "Proporción de muestras con lluvia, de 0 a 1."
+        data_tests:
+          - not_null

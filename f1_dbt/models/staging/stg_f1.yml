@@ -37,3 +37,24 @@ models:
         description: "Verdadero si la sesión fue cancelada."
         data_tests:
           - not_null
+
+  - name: stg_meetings
+    description: "Eventos de la temporada."
+
+  - name: stg_session_drivers
+    description: "Pilotos inscritos en cada sesión, con su número y equipo."
+
+  - name: stg_session_results
+    description: "Clasificación por piloto y sesión, con las listas de clasificación separadas en Q1, Q2 y Q3."
+
+  - name: stg_laps
+    description: "Vueltas con tiempos, velocidades y marcas de entrada y salida de boxes."
+
+  - name: stg_stints
+    description: "Tandas de neumáticos."
+
+  - name: stg_pit_stops
+    description: "Pasos por el pit lane."
+
+  - name: stg_weather
+    description: "Muestras de clima sin repetidos."
