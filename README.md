@@ -81,7 +81,11 @@ Muestra datos después del primer `f1_refresh`. Tiene cuatro vistas:
 La degradación es una estimación: un ajuste por mínimos cuadrados separa el desgaste del piloto y del
 avance de la carrera. No se muestra en carreras mojadas ni cuando los datos no permiten calcularla.
 
-Las consultas se guardan en caché durante una hora.
+Las consultas se guardan en caché durante 24 horas. Para ver antes los datos nuevos, reinícialo con
+`docker compose restart dashboard`.
+
+Fuera de Docker puede leer la llave de los secretos de Streamlit, en una sección `[gcp_service_account]` con
+los campos del JSON. Usa una cuenta de servicio propia, que solo pueda leer `f1_analytics` y lanzar consultas.
 
 ### Un solo endpoint: `f1_api_to_gcs`
 

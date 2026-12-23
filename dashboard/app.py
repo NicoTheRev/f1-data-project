@@ -12,13 +12,17 @@ SESSION_NAMES = {'Race': 'Carrera', 'Qualifying': 'Clasificación',
                  'Sprint': 'Sprint', 'Sprint Qualifying': 'Clasificación sprint'}
 # Carrera cuya parrilla decide cada clasificación
 DECIDES = {'Qualifying': 'Race', 'Sprint Qualifying': 'Sprint'}
+REPOSITORY = 'https://github.com/NicoTheRev/f1-data-project'
 MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
           'septiembre', 'octubre', 'noviembre', 'diciembre']
 
 
+def long_date(date):
+    return f'{date.day} de {MONTHS[date.month - 1]} de {date.year}'
+
+
 def session_facts(session):
-    date = session['session_started_at']
-    facts = [f'{date.day} de {MONTHS[date.month - 1]} de {date.year}']
+    facts = [long_date(session['session_started_at'])]
     if session['avg_track_temperature_c'] > 0:
         facts.append(f"pista a {session['avg_track_temperature_c']:.0f} °C de media")
     if session['rain_sample_ratio'] > 0:
@@ -226,6 +230,13 @@ def championship(season, results, teams):
     st.caption('Suma de los puntos de carreras y sprints. No refleja sanciones que no figuren en los resultados.')
 
 
+def footer():
+    last_session = data.run_query(data.LAST_SESSION)['last_session_at'].iloc[0]
+    st.divider()
+    st.caption(f'Datos de [OpenF1](https://openf1.org) hasta el {long_date(last_session)}. '
+               f'[Código en GitHub]({REPOSITORY}). Proyecto personal no oficial, sin relación con Formula 1 ni la FIA.')
+
+
 st.html(style.CSS)
 seasons = data.run_query(data.SEASONS)['season_year'].tolist()
 if not seasons:
@@ -245,3 +256,4 @@ with tabs[2]:
     head_to_head(season, season_results)
 with tabs[3]:
     pit_stops(season, team_colours)
+footer()

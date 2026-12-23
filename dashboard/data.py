@@ -1,8 +1,14 @@
 """Consultas del dashboard sobre los marts de dbt."""
+import logging
 import os
 
 import streamlit as st
+from google.api_core.exceptions import GoogleAPIError
+from google.auth.exceptions import GoogleAuthError
 from google.cloud import bigquery
+from google.oauth2 import service_account
+
+logger = logging.getLogger(__name__)
 
 DATASET = os.environ.get('F1_DATASET', 'f1-telemetry-pipeline-499103.f1_analytics')
 
@@ -116,19 +122,58 @@ where sessions.season_year = @season
 """
 
 
+# Fecha de la sesión más reciente con resultados
+LAST_SESSION = """
+select max(sessions.session_started_at) as last_session_at
+from fact_sessions as sessions
+where sessions.session_id in (select session_id from fact_results)
+"""
+
+# Cada consulta lee unos pocos MB; el tope evita un gasto inesperado si alguna cambia.
+MAX_BYTES_BILLED = 200 * 1024 ** 2
+
+
+def _service_account():
+    """Llave guardada en los secretos de Streamlit, o None si no hay (por ejemplo, en Docker)."""
+    try:
+        return dict(st.secrets['gcp_service_account'])
+    except (FileNotFoundError, KeyError):
+        return None
+
+
 @st.cache_resource
 def _client():
-    return bigquery.Client(project=DATASET.split('.')[0])
+    project = DATASET.split('.')[0]
+    account = _service_account()
+    if account:
+        return bigquery.Client(
+            project=project, credentials=service_account.Credentials.from_service_account_info(account))
+    return bigquery.Client(project=project)
 
 
-@st.cache_data(ttl='1h', show_spinner='Consultando BigQuery…')
-def run_query(sql, **params):
-    """Ejecuta una consulta. Los parámetros pueden ser enteros o textos."""
+# Los datos cambian una vez por semana
+@st.cache_data(ttl='24h', max_entries=300, show_spinner='Consultando BigQuery…')
+def _query(sql, **params):
     config = bigquery.QueryJobConfig(
         default_dataset=DATASET,
+        maximum_bytes_billed=MAX_BYTES_BILLED,
         query_parameters=[
             bigquery.ScalarQueryParameter(name, 'INT64' if isinstance(value, int) else 'STRING', value)
             for name, value in params.items()
         ],
     )
     return _client().query(sql, job_config=config).to_dataframe(create_bqstorage_client=False)
+
+
+def run_query(sql, **params):
+    """
+    Ejecuta una consulta. Los parámetros pueden ser enteros o textos.
+
+    Si BigQuery falla, avisa y detiene la página; el detalle queda solo en los logs.
+    """
+    try:
+        return _query(sql, **params)
+    except (GoogleAPIError, GoogleAuthError):
+        logger.exception('Falló una consulta a BigQuery')
+        st.error('No se pudieron cargar los datos. Inténtalo de nuevo más tarde.')
+        st.stop()
