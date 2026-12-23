@@ -5,6 +5,7 @@
 *.json
 *-keys.json
 gcp_credentials/
+secrets.toml
 
 # Bloquea variables de entorno locales de Docker o sistemas
 .env

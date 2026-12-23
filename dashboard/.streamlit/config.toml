@@ -1,5 +1,7 @@
 [client]
 toolbarMode = "minimal"
+# El detalle de los errores va a los logs, no a la página.
+showErrorDetails = "none"
 
 [browser]
 gatherUsageStats = false

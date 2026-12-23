@@ -1,0 +1,2 @@
+# La llave no debe quedar dentro de la imagen
+.streamlit/secrets.toml

@@ -6,6 +6,8 @@ import numpy as np
 import pandas as pd
 import pytest
 import sqlglot
+from google.api_core.exceptions import Forbidden
+from google.auth.exceptions import DefaultCredentialsError
 from streamlit.testing.v1 import AppTest
 
 DASHBOARD = Path(__file__).parents[1] / 'dashboard'
@@ -129,6 +131,29 @@ def test_formato_de_tiempos_y_colores():
     assert style.readable(None) == style.UNKNOWN_TEAM
 
 
+@pytest.mark.parametrize('error', [Forbidden('detalle interno'), DefaultCredentialsError('detalle interno')])
+def test_un_fallo_de_bigquery_no_muestra_detalles(monkeypatch, error):
+    def fail():
+        raise error
+
+    monkeypatch.setattr(data, '_client', fail)
+    app = AppTest.from_file(str(DASHBOARD / 'app.py'), default_timeout=30).run()
+    assert not app.exception
+    assert [message.value for message in app.error] == [
+        'No se pudieron cargar los datos. Inténtalo de nuevo más tarde.']
+
+
+def test_la_llave_sale_de_los_secretos_si_existen(monkeypatch):
+    clients = []
+    monkeypatch.setattr(data.bigquery, 'Client', lambda **options: clients.append(options))
+    monkeypatch.setattr(data.service_account.Credentials, 'from_service_account_info', lambda info: info)
+    for secrets in ({'gcp_service_account': {'client_email': 'a@b'}}, {}):
+        monkeypatch.setattr(data.st, 'secrets', secrets)
+        data._client.__wrapped__()
+    project = data.DATASET.split('.')[0]
+    assert clients == [{'project': project, 'credentials': {'client_email': 'a@b'}}, {'project': project}]
+
+
 def test_la_app_funciona_sobre_los_modelos_de_dbt(warehouse, monkeypatch):
     connection = warehouse[0]
 
@@ -148,6 +173,8 @@ def test_la_app_funciona_sobre_los_modelos_de_dbt(warehouse, monkeypatch):
         ['1', 'Lando NORRIS', 'McLaren', 'Ganador', '25'],
         ['2', 'Ayumu IWASA', 'Red Bull Racing', '+2 vueltas', '18']]
     assert next(t.value for t in app.dataframe if 'position' in t.value)['points'].tolist() == [25, 18]
+
+    assert 'hasta el 8 de marzo de 2026' in app.caption[-1].value
 
     session = next(control for control in app.segmented_control if control.label == 'Sesión')
     session.set_value('Qualifying').run()
