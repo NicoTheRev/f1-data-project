@@ -5,7 +5,7 @@
 Pipeline de datos de Fórmula 1 a partir de la API pública [OpenF1](https://openf1.org).
 
 ```
-OpenF1 API ──> Mage ──> GCS (Parquet) ──> BigQuery (tabla externa) ──> dbt (staging y marts)
+OpenF1 API ──> Mage ──> GCS (Parquet) ──> BigQuery (tabla externa) ──> dbt (staging y marts) ──> Streamlit
 ```
 
 Cubre sesiones, eventos, pilotos, resultados, vueltas, neumáticos, paradas y clima de la temporada 2026.
@@ -17,7 +17,8 @@ Cubre sesiones, eventos, pilotos, resultados, vueltas, neumáticos, paradas y cl
 | `Dockerfile`, `docker-compose.yml` | Mage, con dbt en un entorno propio |
 | `f1_pipeline/` | Proyecto de Mage: pipelines `f1_refresh` y `f1_api_to_gcs` |
 | `f1_dbt/` | Proyecto de dbt |
-| `tests/` | Tests de la ingesta y de los modelos |
+| `dashboard/` | Dashboard de Streamlit |
+| `tests/` | Tests de la ingesta, los modelos y el dashboard |
 
 ## Requisitos
 
@@ -32,7 +33,7 @@ Para usar tu propio GCP, cambia estos valores:
 | Valor | Archivo |
 |---|---|
 | Bucket (`f1-data-lake-raw`) | `metadata.yaml` de los dos pipelines, en `f1_pipeline/pipelines/`, y `f1_dbt/models/staging/src_f1.yml` |
-| Proyecto y región | `f1_dbt/profiles.yml` |
+| Proyecto y región | `f1_dbt/profiles.yml` y `F1_DATASET` en `docker-compose.yml` |
 | Proyecto de la fuente | `f1_dbt/models/staging/src_f1.yml` |
 
 ## Ejecución
@@ -41,7 +42,7 @@ Para usar tu propio GCP, cambia estos valores:
 docker compose up -d --build
 ```
 
-Mage queda en <http://localhost:6789>.
+Mage queda en <http://localhost:6789> y el dashboard en <http://localhost:8501>.
 
 > Mage arranca sin autenticación: no expongas el puerto 6789 fuera de tu equipo.
 
@@ -66,6 +67,21 @@ Usa el año en curso. Para cargar otra temporada:
 ```bash
 docker compose exec mage mage run f1_pipeline f1_refresh --runtime-vars '{"year": 2025}'
 ```
+
+### Dashboard
+
+Muestra datos después del primer `f1_refresh`. Tiene cuatro vistas:
+
+- **Gran premio:** en carrera, resultado con la estrategia de neumáticos, ritmo y degradación; en
+  clasificación, tiempos por ronda, diferencia con la pole y posiciones ganadas en carrera.
+- **Campeonato:** puntos acumulados de pilotos y equipos.
+- **Cara a cara:** dos pilotos comparados en toda la temporada.
+- **Paradas:** tiempo detenido por equipo y piloto, y las paradas más rápidas.
+
+La degradación es una estimación: un ajuste por mínimos cuadrados separa el desgaste del piloto y del
+avance de la carrera. No se muestra en carreras mojadas ni cuando los datos no permiten calcularla.
+
+Las consultas se guardan en caché durante una hora.
 
 ### Un solo endpoint: `f1_api_to_gcs`
 
@@ -105,7 +121,7 @@ su definición, añade `--vars 'ext_full_refresh: true'`; no afecta a los archiv
 1. Regístralo en `ENDPOINTS` (`f1_pipeline/utils/openf1.py`) con su alcance (`year` o `session`), columnas y tipos.
 2. Ejecuta el pipeline con ese `endpoint`.
 3. Declara su tabla externa en `f1_dbt/models/staging/src_f1.yml` y crea sus modelos.
-4. Añade registros de ejemplo en `tests/test_dbt_models.py`.
+4. Añade registros de ejemplo en `tests/conftest.py`.
 
 ## Tests
 

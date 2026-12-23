@@ -7,6 +7,7 @@ select
     drivers.driver_id,
     results.driver_number,
     drivers.team_name,
+    drivers.team_colour,
     results.finishing_position,
     results.laps_completed,
     results.points,

@@ -17,6 +17,7 @@ jobs:
           cache: pip
           cache-dependency-path: |
             tests/requirements.txt
+            dashboard/requirements.txt
             f1_dbt/requirements.txt
       - run: pip install -r tests/requirements.txt
       # No necesita credenciales: los modelos se ejecutan en DuckDB

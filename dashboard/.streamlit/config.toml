@@ -1,0 +1,20 @@
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
+
+# Un solo tema: los colores de los equipos y los neumáticos están pensados para fondo oscuro.
+[theme]
+base = "dark"
+backgroundColor = "#20242b"
+secondaryBackgroundColor = "#2b313a"
+textColor = "#f1f3f5"
+# Neutro: el morado se reserva para los mejores tiempos.
+primaryColor = "#cdd5de"
+borderColor = "#434b57"
+baseRadius = "small"
+font = "Saira:https://fonts.googleapis.com/css2?family=Saira:wght@400;500;600&display=swap"
+headingFont = "'Saira Condensed':https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700&display=swap"
+headingFontWeights = [700, 600, 600]
+headingFontSizes = ["3.2rem", "1.7rem", "1.3rem"]
