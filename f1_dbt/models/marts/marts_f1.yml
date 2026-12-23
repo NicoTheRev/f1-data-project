@@ -105,6 +105,8 @@ models:
           - not_null
       - name: team_name
         description: "Equipo en esa sesión."
+      - name: team_colour
+        description: "Color del equipo en esa temporada, en hexadecimal sin almohadilla."
       - name: finishing_position
         description: "Posición final. Nula si el piloto no se clasificó."
       - name: points

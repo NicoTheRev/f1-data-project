@@ -70,10 +70,13 @@ docker compose exec mage mage run f1_pipeline f1_refresh --runtime-vars '{"year"
 
 ### Dashboard
 
-Muestra datos después del primer `f1_refresh`. Tiene dos vistas:
+Muestra datos después del primer `f1_refresh`. Tiene cuatro vistas:
 
-- **Carreras:** resultado, estrategia de neumáticos, ritmo por piloto y degradación de cada compuesto.
+- **Gran premio:** en carrera, resultado con la estrategia de neumáticos, ritmo y degradación; en
+  clasificación, tiempos por ronda, diferencia con la pole y posiciones ganadas en carrera.
 - **Campeonato:** puntos acumulados de pilotos y equipos.
+- **Cara a cara:** dos pilotos comparados en toda la temporada.
+- **Paradas:** tiempo detenido por equipo y piloto, y las paradas más rápidas.
 
 La degradación es una estimación: un ajuste por mínimos cuadrados separa el desgaste del piloto y del
 avance de la carrera. No se muestra en carreras mojadas ni cuando los datos no permiten calcularla.

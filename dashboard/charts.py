@@ -1,105 +1,87 @@
 """Gráficos de Altair."""
 import altair as alt
 
-COMPOUND_NAMES = {'SOFT': 'Blando', 'MEDIUM': 'Medio', 'HARD': 'Duro',
-                  'INTERMEDIATE': 'Intermedio', 'WET': 'Lluvia', None: 'Sin dato'}
+from style import BEST, COMPOUNDS, DUEL, SURFACE
 
 MAX_SERIES = 5
-# El orden de las series está elegido para que se distingan con daltonismo.
-PALETTES = {
-    'light': {
-        'series': ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac'],
-        'compounds': ['#ec4647', '#f2a600', '#8a8a8a', '#008a17', '#257de0', '#dcdcdc'],
-        'surface': '#ffffff', 'text': '#191919',
-    },
-    'dark': {
-        'series': ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b'],
-        'compounds': ['#e24a4b', '#d28e05', '#b5b5b5', '#0a8f2f', '#338ced', '#4a4a4a'],
-        'surface': '#191919', 'text': '#efefef',
-    },
-}
+# Diferencia a pilotos del mismo equipo, que comparten color
+DASHES = [[1, 0], [6, 4], [2, 3], [10, 3, 2, 3], [4, 2]]
 
 
-def _compound_scale(palette):
-    return alt.Scale(domain=list(COMPOUND_NAMES.values()), range=palette['compounds'])
+def series_styles(names, team_of, teams):
+    """Color del equipo para cada nombre y, si comparten equipo, un trazo distinto."""
+    styles, used = {}, {}
+    for name in names:
+        team = team_of[name]
+        styles[name] = (teams[team], DASHES[used.get(team, 0)])
+        used[team] = used.get(team, 0) + 1
+    return styles
 
 
-def lines(df, entity, slots, palette, x, y, details, segment=None):
-    """
-    Líneas por piloto o equipo. slots asigna a cada uno su color, fijo mientras siga elegido.
-    segment es la columna que separa los tramos que no deben unirse.
-    """
-    names = sorted(slots, key=slots.get)
-    color = alt.Color(f'{entity}:N', title=None, sort=names, legend=alt.Legend(orient='top', columns=3),
-                      scale=alt.Scale(domain=names, range=[palette['series'][slots[name]] for name in names]))
+def lines(df, entity, styles, x, y, details, segment=None):
+    """Líneas por piloto o equipo. segment separa los tramos que no deben unirse."""
+    names = list(styles)
+    legend = alt.Legend(orient='top', columns=3, symbolType='stroke', symbolSize=300, symbolStrokeWidth=3)
+    color = alt.Color(f'{entity}:N', title=None, sort=names, legend=legend,
+                      scale=alt.Scale(domain=names, range=[styles[name][0] for name in names]))
+    dash = alt.StrokeDash(f'{entity}:N', title=None, sort=names, legend=legend,
+                          scale=alt.Scale(domain=names, range=[styles[name][1] for name in names]))
     base = alt.Chart(df).encode(x=x, y=y)
     hover = alt.selection_point(nearest=True, on='pointerover', fields=[x.shorthand.split(':')[0]],
                                 empty=False, clear='pointerout')
-    points = base.mark_circle(size=70, stroke=palette['surface'], strokeWidth=2).encode(
+    points = base.mark_circle(size=70, stroke=SURFACE, strokeWidth=2).encode(
         color=color, opacity=alt.condition(hover, alt.value(1), alt.value(0)),
         tooltip=[alt.Tooltip(f'{entity}:N', title='Nombre'), *details]).add_params(hover)
-    line = base.mark_line(strokeWidth=2).encode(color=color)
+    line = base.mark_line(strokeWidth=2.5).encode(color=color, strokeDash=dash)
     if segment:
         line = line.encode(detail=f'{segment}:N')
-    return (line + points).properties(height=380)
+    return (line + points).properties(height=400)
 
 
-def pace(df, palette):
-    y = alt.Y('full_name:N', title=None, axis=alt.Axis(labelLimit=200), sort=df['full_name'].tolist())
-    tooltip = [
-        alt.Tooltip('full_name:N', title='Piloto'),
-        alt.Tooltip('median:Q', title='Mediana (s)', format='.3f'),
-        alt.Tooltip('delta:Q', title='Diferencia (s)', format='+.3f'),
-        alt.Tooltip('q1:Q', title='Primer cuartil (s)', format='.3f'),
-        alt.Tooltip('q3:Q', title='Tercer cuartil (s)', format='.3f'),
-        alt.Tooltip('laps:Q', title='Vueltas'),
-    ]
+def ranges(df, entity, colours, title, tooltip):
+    """Mediana y cuartiles por fila. La mejor mediana va en morado."""
+    df = df.assign(colour=df['team_name'].map(colours), best=df['median'] == df['median'].min())
+    y = alt.Y(f'{entity}:N', title=None, axis=alt.Axis(labelLimit=200), sort=df[entity].tolist())
     scale = alt.Scale(zero=False, padding=12)
     base = alt.Chart(df).encode(y=y, tooltip=tooltip)
-    spread = base.mark_bar(size=6, cornerRadius=3, color=palette['series'][0], opacity=0.35).encode(
-        x=alt.X('q1:Q', title='Tiempo por vuelta (s)', scale=scale), x2='q3:Q')
-    median = base.mark_circle(size=90, color=palette['series'][0], opacity=1,
-                              stroke=palette['surface'], strokeWidth=2).encode(x=alt.X('median:Q', scale=scale))
-    return (spread + median).properties(height=alt.Step(22))
+    spread = base.mark_bar(size=7, cornerRadius=3, opacity=0.45).encode(
+        x=alt.X('q1:Q', title=title, scale=scale), x2='q3:Q', color=alt.Color('colour:N', scale=None))
+    median = base.mark_circle(size=110, opacity=1, stroke=SURFACE, strokeWidth=2).encode(
+        x=alt.X('median:Q', scale=scale),
+        color=alt.condition('datum.best', alt.value(BEST), alt.Color('colour:N', scale=None)))
+    return (spread + median).properties(height=alt.Step(23))
 
 
-def strategy(df, order, palette):
-    df = df.assign(
-        compound=df['tyre_compound'].map(lambda c: COMPOUND_NAMES.get(c, COMPOUND_NAMES[None])),
-        start=df['first_lap'] - 1,
-        laps=df['last_lap'] - df['first_lap'] + 1,
-    )
-    df['middle'] = (df['start'] + df['last_lap']) / 2
-    y = alt.Y('full_name:N', title=None, axis=alt.Axis(labelLimit=200), sort=order)
-    present = [name for name in COMPOUND_NAMES.values() if name in set(df['compound'])]
-    bars = alt.Chart(df).mark_bar(size=16, cornerRadius=4, stroke=palette['surface'], strokeWidth=2).encode(
-        x=alt.X('start:Q', title='Vuelta', scale=alt.Scale(domain=[0, int(df['last_lap'].max())], nice=False)),
-        x2='last_lap:Q', y=y,
-        color=alt.Color('compound:N', title=None, scale=_compound_scale(palette),
-                        legend=alt.Legend(orient='top', values=present)),
-        tooltip=[
-            alt.Tooltip('full_name:N', title='Piloto'), alt.Tooltip('compound:N', title='Compuesto'),
-            alt.Tooltip('first_lap:Q', title='Desde la vuelta'), alt.Tooltip('last_lap:Q', title='Hasta la vuelta'),
-            alt.Tooltip('laps:Q', title='Vueltas'),
-        ])
-    # La inicial hace que el compuesto no dependa solo del color
-    labels = alt.Chart(df[df['laps'] >= 3]).mark_text(fontSize=11, fontWeight='bold', color='#191919').encode(
-        x='middle:Q', y=y, text=alt.Text('initial:N')).transform_calculate(initial='slice(datum.compound, 0, 1)')
-    return (bars + labels).properties(height=alt.Step(22))
-
-
-def degradation(df, palette):
-    df = df.assign(compound=df['tyre_compound'].map(COMPOUND_NAMES))
-    present = [name for name in COMPOUND_NAMES.values() if name in set(df['compound'])]
+def degradation(df):
+    df = df.assign(compound=df['tyre_compound'].map(lambda c: COMPOUNDS[c][0]))
+    present = [value for key, value in COMPOUNDS.items() if key in set(df['tyre_compound'])]
     base = alt.Chart(df).encode(
         x=alt.X('tyre_age_laps:Q', title='Vueltas de uso del neumático'),
         y=alt.Y('seconds_lost:Q', title='Tiempo perdido por vuelta (s)'),
-        color=alt.Color('compound:N', title=None, scale=_compound_scale(palette),
-                        legend=alt.Legend(orient='top', values=present)),
+        color=alt.Color('compound:N', title=None, legend=alt.Legend(orient='top'),
+                        scale=alt.Scale(domain=[n for n, _ in present], range=[c for _, c in present])),
         tooltip=[
             alt.Tooltip('compound:N', title='Compuesto'),
             alt.Tooltip('tyre_age_laps:Q', title='Vueltas de uso'),
             alt.Tooltip('seconds_lost:Q', title='Tiempo perdido (s)', format='+.2f'),
             alt.Tooltip('laps:Q', title='Vueltas analizadas'),
         ])
-    return (base.mark_line(strokeWidth=2) + base.mark_circle(size=70, opacity=1)).properties(height=340)
+    return (base.mark_line(strokeWidth=2.5) + base.mark_circle(size=70, opacity=1)).properties(height=340)
+
+
+def duel_bars(df, first, second):
+    """Barras hacia el lado del más rápido en cada gran premio."""
+    df = df.dropna(subset=['delta']).assign(
+        faster=lambda d: d['delta'].map(lambda v: first if v < 0 else second),
+        margin=lambda d: d['delta'].abs(),
+        event=lambda d: d['meeting_name'].str.replace(' Grand Prix', ''))
+    limit = float(df['margin'].max()) * 1.05 or 1
+    return alt.Chart(df).mark_bar(size=13, cornerRadiusEnd=3).encode(
+        x=alt.X('delta:Q', title='Ventaja (s)', scale=alt.Scale(domain=[-limit, limit]),
+                axis=alt.Axis(tickCount=8, labelExpr="format(abs(datum.value), '.1f')")),
+        y=alt.Y('event:N', title=None, sort=df['event'].tolist(), axis=alt.Axis(labelLimit=200)),
+        color=alt.Color('faster:N', title='Más rápido', legend=alt.Legend(orient='top'),
+                        scale=alt.Scale(domain=[first, second], range=list(DUEL))),
+        tooltip=[alt.Tooltip('meeting_name:N', title='Gran premio'), alt.Tooltip('faster:N', title='Más rápido'),
+                 alt.Tooltip('margin:Q', title='Ventaja (s)', format='.3f')],
+    ).properties(height=alt.Step(20))

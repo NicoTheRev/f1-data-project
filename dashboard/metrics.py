@@ -54,8 +54,9 @@ def representative_laps(laps):
 
 def race_pace(clean_laps):
     """Mediana y cuartiles por piloto, y diferencia con la mejor mediana."""
-    pace = clean_laps.groupby('full_name')['lap_seconds'].describe()[['count', '25%', '50%', '75%']]
-    pace.columns = ['laps', 'q1', 'median', 'q3']
+    # agg, y no describe, que sin vueltas devuelve un DataFrame sin índice de pilotos
+    pace = clean_laps.groupby('full_name')['lap_seconds'].agg(
+        laps='count', q1=lambda s: s.quantile(0.25), median='median', q3=lambda s: s.quantile(0.75))
     pace = pace[pace['laps'] >= MIN_LAPS_FOR_PACE].sort_values('median').reset_index()
     pace['delta'] = pace['median'] - pace['median'].min()
     return pace
@@ -133,3 +134,83 @@ def tyre_degradation(laps):
         .agg(seconds_lost=('seconds_lost', 'median'), laps=('seconds_lost', 'size'))
     )
     return summary, curve[curve['laps'] >= MIN_LAPS_PER_AGE].reset_index(drop=True)
+
+
+def qualifying_table(qualifying, race):
+    """Clasificación con la diferencia con la pole y las posiciones ganadas en carrera."""
+    table = qualifying.reset_index(drop=True).copy()
+    times = table[['q1_seconds', 'q2_seconds', 'q3_seconds']].astype(float)
+    # El tiempo que cuenta es el de la última ronda que disputó
+    table['best_seconds'] = times['q3_seconds'].fillna(times['q2_seconds']).fillna(times['q1_seconds'])
+    pole = table.loc[table['finishing_position'] == 1, 'best_seconds']
+    table['gap_to_pole'] = table['best_seconds'] - (pole.iloc[0] if len(pole) else np.nan)
+    finish = race.set_index('full_name')['finishing_position'].astype(float)
+    table['race_position'] = table['full_name'].map(finish)
+    table['positions_gained'] = table['finishing_position'].astype(float) - table['race_position']
+    return table
+
+
+# Una parada más larga incluye una bandera roja o una reparación
+MAX_PIT_LANE_SECONDS = 60
+MIN_STOPS = 5
+
+
+def pit_stop_ranking(stops, entity):
+    """
+    Mediana y cuartiles del tiempo detenido, y tiempo en el pit lane frente a la mediana
+    de cada carrera, que descuenta la longitud del pit lane de cada circuito.
+    """
+    stops = stops[stops['pit_lane_seconds'].astype(float) <= MAX_PIT_LANE_SECONDS].copy()
+    lane = stops['pit_lane_seconds'].astype(float)
+    stops['lane_delta'] = lane - lane.groupby(stops['session_id']).transform('median')
+    stops['stationary'] = stops['stationary_seconds'].astype(float)
+    ranking = stops.groupby(entity).agg(
+        median=('stationary', 'median'),
+        q1=('stationary', lambda s: s.quantile(0.25)),
+        q3=('stationary', lambda s: s.quantile(0.75)),
+        stops=('stationary', 'count'),
+        lane_delta=('lane_delta', 'median'),
+        team_name=('team_name', 'last'),
+    )
+    ranking = ranking[ranking['stops'] >= MIN_STOPS].sort_values(['median', 'lane_delta'])
+    if entity == 'team_name':
+        ranking = ranking.drop(columns='team_name')
+    return ranking.reset_index()
+
+
+def fastest_stops(stops, count=10):
+    timed = stops[stops['stationary_seconds'].notna()]
+    return timed.sort_values(['stationary_seconds', 'pit_lane_seconds']).head(count).reset_index(drop=True)
+
+
+def qualifying_duel(results, first, second):
+    """Diferencia (first - second) en la última ronda que disputaron ambos, por gran premio."""
+    both = _paired(results[results['session_name'] == 'Qualifying'], first, second)
+    delta = pd.Series(np.nan, index=both.index)
+    for part in ('q3_seconds', 'q2_seconds', 'q1_seconds'):
+        delta = delta.fillna(both[f'{part}_first'].astype(float) - both[f'{part}_second'].astype(float))
+    return both.assign(delta=delta)
+
+
+def race_duel(results, laps, first, second):
+    """Diferencia (first - second) entre las medianas de ritmo, por gran premio."""
+    both = _paired(results[results['session_name'] == 'Race'], first, second)
+    medians = {}
+    for session_id, race_laps in laps.groupby('session_id'):
+        pace = race_pace(representative_laps(race_laps)).set_index('full_name')['median']
+        if first in pace and second in pace:
+            medians[session_id] = pace[first] - pace[second]
+    return both.assign(delta=both['session_id_first'].map(medians))
+
+
+def _paired(results, first, second):
+    one, two = (results[results['full_name'] == name] for name in (first, second))
+    keys = ['meeting_name', 'meeting_started_at']
+    return one.merge(two, on=keys, suffixes=('_first', '_second')).sort_values('meeting_started_at')
+
+
+def wins(pairs):
+    """Veces que cada uno terminó por delante, contando solo cuando ambos se clasificaron."""
+    ranked = pairs.dropna(subset=['finishing_position_first', 'finishing_position_second'])
+    ahead = ranked['finishing_position_first'] < ranked['finishing_position_second']
+    return int(ahead.sum()), int((~ahead).sum())

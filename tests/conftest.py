@@ -37,7 +37,7 @@ def session(key, name, start, end):
 
 def driver(session_key, number, name, team):
     return row('drivers', session_key=session_key, driver_number=number, full_name=name,
-               name_acronym=name[-3:], team_name=team)
+               name_acronym=name[-3:], team_name=team, team_colour='4781D7')
 
 
 def result(session_key, number, **values):
@@ -61,6 +61,7 @@ def weather(track, rain):
 
 RECORDS = {
     'meetings': [row('meetings', meeting_key=10, circuit_key=20, year=2026, is_cancelled=False,
+                     meeting_name='Test Grand Prix',
                      date_start='2026-03-06T00:00:00+00:00', date_end='2026-03-08T06:00:00+00:00')],
     'sessions': [
         session(QUALIFYING, 'Qualifying', '2026-03-07T05:00:00+00:00', '2026-03-07T06:00:00+00:00'),
